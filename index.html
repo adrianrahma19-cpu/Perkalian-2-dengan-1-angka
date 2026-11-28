@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pecah Balon: Perkalian 2</title>
+    <!-- Tailwind CSS untuk tata letak responsif dan modern -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tone.js untuk efek suara sintetis tanpa aset eksternal -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Fredoka untuk nuansa ceria dan ramah anak -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Kustomisasi CSS untuk visualisasi game yang memukau */
+        body {
+            font-family: 'Fredoka', sans-serif;
+            overflow: hidden;
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Latar belakang langit cerah dengan animasi awan */
+        .sky-bg {
+            background: linear-gradient(180deg, #38bdf8 0%, #bae6fd 70%, #e0f2fe 100%);
+        }
+
+        /* Animasi melayang untuk elemen UI */
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        .animate-float {
+            animation: floatSlow 3s ease-in-out infinite;
+        }
+
+        /* Animasi guncangan saat jawaban salah */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+        .animate-shake {
+            animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* Gaya tombol 3D ala game kasual */
+        .btn-game {
+            transition: all 0.1s ease;
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.2);
+        }
+        .btn-game:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.2);
+        }
+
+        /* Efek kilau pada papan soal */
+        .question-board {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(8px);
+            box-shadow: 0 10px 25px -5px rgba(14, 165, 233, 0.3), 0 4px 0 #0284c7;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body class="sky-bg w-screen h-screen relative flex flex-col justify-between">
+
+    <!-- HUD (Heads-Up Display) Bagian Atas -->
+    <header id="game-hud" class="hidden w-full max-w-4xl mx-auto px-4 pt-3 pb-2 z-20 flex flex-col gap-2">
+        <!-- Baris Info: Soal ke-berapa, Skor, dan Tombol Suara -->
+        <div class="flex items-center justify-between bg-white/80 backdrop-blur-md rounded-2xl px-4 py-2 shadow-md border-2 border-sky-200">
+            <div class="flex items-center gap-2">
+                <span class="bg-sky-500 text-white text-xs sm:text-sm font-bold px-3 py-1 rounded-full shadow-sm">
+                    SOAL <span id="question-counter">1</span>/10
+                </span>
+            </div>
+
+            <!-- Papan Soal Utama -->
+            <div id="question-box" class="question-board px-5 py-1.5 sm:px-8 sm:py-2 rounded-2xl border-2 border-sky-400 text-center transform transition-transform">
+                <span class="text-xs sm:text-sm text-sky-600 font-semibold block -mb-1">Berapa hasil dari:</span>
+                <h2 id="question-text" class="text-2xl sm:text-4xl font-bold text-slate-800 tracking-wide">2 × 5 = ?</h2>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div class="text-right">
+                    <span class="text-[10px] sm:text-xs text-slate-500 font-bold block uppercase">Skor</span>
+                    <span id="score-display" class="text-lg sm:text-2xl font-bold text-amber-500 drop-shadow-sm">0</span>
+                </div>
+                <button id="sound-toggle" class="p-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-700 transition" title="Suara">
+                    <!-- Ikon Speaker SVG -->
+                    <svg id="icon-sound-on" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 sm:w-6 sm:h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                    <svg id="icon-sound-off" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 sm:w-6 sm:h-6 hidden text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Bar Waktu (10 Detik per soal) -->
+        <div class="w-full bg-white/70 rounded-full h-4 sm:h-5 p-1 shadow-inner border border-sky-200 relative overflow-hidden">
+            <div id="timer-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 rounded-full transition-all duration-75" style="width: 100%;"></div>
+            <span id="timer-text" class="absolute inset-0 flex items-center justify-center text-[11px] sm:text-xs font-bold text-slate-800 drop-shadow-sm">10.0 detik</span>
+        </div>
+    </header>
+
+    <!-- Area Canvas Permainan -->
+    <main class="relative flex-1 w-full h-full overflow-hidden">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Notifikasi Umpan Balik Melayang (Benar / Salah / Waktu Habis) -->
+        <div id="feedback-toast" class="pointer-events-none fixed inset-0 flex items-center justify-center z-30 opacity-0 transition-opacity duration-200">
+            <div id="feedback-badge" class="px-6 py-3 rounded-3xl text-white font-bold text-2xl sm:text-4xl shadow-2xl transform scale-75 transition-transform duration-200 border-4 border-white">
+                Hebat! +100
+            </div>
+        </div>
+    </main>
+
+    <!-- LAYAR MULAI (START SCREEN) -->
+    <div id="start-screen" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-sky-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl border-4 border-sky-300 relative overflow-hidden">
+            <!-- Dekorasi Balon SVG di Sudut -->
+            <div class="w-20 h-20 mx-auto mb-3 animate-float">
+                <svg viewBox="0 0 100 120" class="w-full h-full drop-shadow-md">
+                    <path d="M50 92 Q45 105 55 115" stroke="#64748b" stroke-width="3" fill="none" stroke-linecap="round"/>
+                    <polygon points="45,90 55,90 50,83" fill="#f43f5e"/>
+                    <ellipse cx="50" cy="45" rx="36" ry="42" fill="#f43f5e"/>
+                    <ellipse cx="36" cy="30" rx="8" ry="14" fill="#fda4af" opacity="0.6" transform="rotate(-20 36 30)"/>
+                    <text x="50" y="54" font-family="Fredoka, sans-serif" font-size="28" font-weight="bold" fill="white" text-anchor="middle">2×</text>
+                </svg>
+            </div>
+
+            <h1 class="text-3xl sm:text-4xl font-bold text-slate-800 mb-2">Pecah Balon<br><span class="text-sky-500">Perkalian 2</span></h1>
+            <p class="text-slate-600 text-sm sm:text-base mb-6">
+                Pecahkan balon dengan angka jawaban yang tepat sebelum waktunya habis!
+            </p>
+
+            <!-- Kartu Aturan Permainan -->
+            <div class="bg-sky-50 rounded-2xl p-4 mb-6 text-left border border-sky-200 space-y-2 text-sm text-slate-700">
+                <div class="flex items-center gap-2.5">
+                    <span class="w-6 h-6 rounded-full bg-sky-500 text-white font-bold flex items-center justify-center text-xs">1</span>
+                    <span>Perkalian <strong>2</strong> dengan bilangan asli <strong>1 – 9</strong></span>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <span class="w-6 h-6 rounded-full bg-amber-500 text-white font-bold flex items-center justify-center text-xs">2</span>
+                    <span>Total ada <strong>10 soal</strong> tantangan</span>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <span class="w-6 h-6 rounded-full bg-rose-500 text-white font-bold flex items-center justify-center text-xs">3</span>
+                    <span>Waktu <strong>10 detik</strong> untuk setiap soal</span>
+                </div>
+            </div>
+
+            <button id="btn-start" class="btn-game w-full py-4 rounded-2xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700 text-white font-bold text-xl tracking-wide cursor-pointer">
+                MULAI BERMAIN 🚀
+            </button>
+        </div>
+    </div>
+
+    <!-- LAYAR AKHIR (GAME OVER / HASIL) -->
+    <div id="result-screen" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl border-4 border-amber-300">
+            <div id="result-trophy" class="text-6xl mb-2 animate-bounce">🏆</div>
+            <h2 id="result-title" class="text-2xl sm:text-3xl font-bold text-slate-800 mb-1">Luar Biasa!</h2>
+            <p id="result-subtitle" class="text-slate-500 text-sm mb-5">Kamu telah menyelesaikan semua tantangan!</p>
+
+            <!-- Ringkasan Statistik -->
+            <div class="grid grid-cols-3 gap-2 sm:gap-3 mb-6">
+                <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3">
+                    <span class="text-xs text-amber-700 font-bold block">SKOR AKHIR</span>
+                    <span id="final-score" class="text-2xl sm:text-3xl font-bold text-amber-500">0</span>
+                </div>
+                <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3">
+                    <span class="text-xs text-emerald-700 font-bold block">BENAR</span>
+                    <span id="final-correct" class="text-2xl sm:text-3xl font-bold text-emerald-600">0/10</span>
+                </div>
+                <div class="bg-rose-50 border border-rose-200 rounded-2xl p-3">
+                    <span class="text-xs text-rose-700 font-bold block">SALAH/HABIS</span>
+                    <span id="final-wrong" class="text-2xl sm:text-3xl font-bold text-rose-500">0</span>
+                </div>
+            </div>
+
+            <!-- Riwayat Jawaban Singkat -->
+            <div class="mb-6">
+                <p class="text-xs font-bold text-slate-400 uppercase mb-2 text-left">Ringkasan Jawaban:</p>
+                <div id="history-list" class="max-h-36 overflow-y-auto bg-slate-50 rounded-xl p-2 border border-slate-200 space-y-1.5 text-left text-xs sm:text-sm">
+                    <!-- Diisi via JavaScript -->
+                </div>
+            </div>
+
+            <button id="btn-restart" class="btn-game w-full py-3.5 rounded-2xl bg-gradient-to-b from-sky-400 to-sky-600 hover:from-sky-500 hover:to-sky-700 text-white font-bold text-lg tracking-wide cursor-pointer">
+                MAIN LAGI 🔄
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ARSITEKTUR GAME PECAH BALON: PERKALIAN 2
+         * 1. AudioEngine: Sintesis efek suara (letusan balon, benar, salah, detik terakhir, menang) menggunakan Tone.js.
+         * 2. QuestionGenerator: Membuat 10 soal perkalian 2 dengan bilangan asli satu angka (1-9).
+         * 3. CanvasEngine: Mengelola awan latar, balon interaktif dengan fisika mengapung, dan partikel konfeti saat balon pecah.
+         * 4. GameController: Mengatur siklus hidup soal, timer 10 detik per soal, skor, dan transisi layar.
+         */
+
+        // --- 1. SISTEM AUDIO (TONE.JS) ---
+        class SoundManager {
+            constructor() {
+                this.enabled = true;
+                this.initialized = false;
+            }
+
+            async init() {
+                if (this.initialized) return;
+                try {
+                    await Tone.start();
+                    // Synth untuk efek melodi ceria
+                    this.synth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: "triangle" },
+                        envelope: { attack: 0.01, decay: 0.15, sustain: 0.1, release: 0.3 }
+                    }).toDestination();
+
+                    // Noise synth untuk suara letusan balon ("POP!")
+                    this.popNoise = new Tone.NoiseSynth({
+                        noise: { type: "white" },
+                        envelope: { attack: 0.005, decay: 0.08, sustain: 0 }
+                    }).toDestination();
+
+                    this.initialized = true;
+                } catch (e) {
+                    console.warn("Audio tidak dapat diinisialisasi:", e);
+                }
+            }
+
+            toggle() {
+                this.enabled = !this.enabled;
+                return this.enabled;
+            }
+
+            playPop() {
+                if (!this.enabled || !this.initialized) return;
+                this.popNoise.triggerAttackRelease("16n");
+            }
+
+            playCorrect() {
+                if (!this.enabled || !this.initialized) return;
+                this.playPop();
+                const now = Tone.now();
+                this.synth.triggerAttackRelease("C5", "16n", now);
+                this.synth.triggerAttackRelease("E5", "16n", now + 0.07);
+                this.synth.triggerAttackRelease("G5", "8n", now + 0.14);
+            }
+
+            playWrong() {
+                if (!this.enabled || !this.initialized) return;
+                this.playPop();
+                const now = Tone.now();
+                this.synth.triggerAttackRelease("E3", "8n", now);
+                this.synth.triggerAttackRelease("Bb2", "4n", now + 0.12);
+            }
+
+            playTick() {
+                if (!this.enabled || !this.initialized) return;
+                this.synth.triggerAttackRelease("A5", "32n", Tone.now(), 0.2);
+            }
+
+            playFinish() {
+                if (!this.enabled || !this.initialized) return;
+                const now = Tone.now();
+                this.synth.triggerAttackRelease("C5", "8n", now);
+                this.synth.triggerAttackRelease("E5", "8n", now + 0.12);
+                this.synth.triggerAttackRelease("G5", "8n", now + 0.24);
+                this.synth.triggerAttackRelease("C6", "4n", now + 0.36);
+            }
+        }
+
+        // --- 2. KONFIGURASI & STATE GAME ---
+        const TOTAL_QUESTIONS = 10;
+        const TIME_PER_QUESTION = 10.0; // 10 detik setiap soal
+
+        // Palet warna balon yang cerah dan kontras
+        const BALLOON_PALETTE = [
+            { main: '#f43f5e', light: '#fda4af', dark: '#be123c' }, // Merah Mawar
+            { main: '#3b82f6', light: '#93c5fd', dark: '#1d4ed8' }, // Biru Cerah
+            { main: '#10b981', light: '#6ee7b7', dark: '#047857' }, // Hijau Zamrud
+            { main: '#f59e0b', light: '#fcd34d', dark: '#b45309' }, // Kuning Oranye
+            { main: '#8b5cf6', light: '#c4b5fd', dark: '#5b21b6' }, // Ungu Violet
+            { main: '#ec4899', light: '#f9a8d4', dark: '#9d174d' }  // Pink Magenta
+        ];
+
+        const sound = new SoundManager();
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width = 0;
+        let height = 0;
+        let animationFrameId = null;
+        let lastTimestamp = 0;
+
+        // State Permainan
+        let gameState = 'START'; // START, PLAYING, TRANSITION, RESULT
+        let questions = [];
+        let currentQuestionIndex = 0;
+        let timeLeft = TIME_PER_QUESTION;
+        let score = 0;
+        let correctCount = 0;
+        let historyLog = [];
+        let lastTickSecond = 4;
+
+        // Entitas Visual di Canvas
+        let balloons = [];
+        let particles = [];
+        let clouds = [];
+
+        // --- 3. PEMBUAT SOAL PERKALIAN 2 (BILANGAN ASLI 1-9) ---
+        function generateQuestions() {
+            // Bilangan asli satu angka adalah 1, 2, 3, 4, 5, 6, 7, 8, 9
+            const baseNumbers = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+            // Acak urutan 9 bilangan asli pertama, lalu tambah 1 bilangan acak lagi agar pas 10 soal
+            let pool = [...baseNumbers].sort(() => Math.random() - 0.5);
+            const extraMultiplier = baseNumbers[Math.floor(Math.random() * baseNumbers.length)];
+            pool.push(extraMultiplier);
+            // Acak ulang seluruh 10 soal
+            pool = pool.sort(() => Math.random() - 0.5);
+
+            return pool.map((num, idx) => {
+                const answer = 2 * num;
+                // Variasikan posisi angka 2 (misal: 2 × 4 atau 4 × 2, mayoritas 2 × n sesuai permintaan)
+                const isTwoFirst = idx % 3 !== 2; 
+                const text = isTwoFirst ? `2 × ${num} = ?` : `${num} × 2 = ?`;
+
+                // Buat 5 pilihan pengecoh yang masuk akal (kelipatan 2 terdekat atau hasil penjumlahan)
+                const distractors = new Set();
+                const possibleWrong = [
+                    2 + num,            // Kesalahan umum: menjumlahkan 2 + n
+                    answer + 2,
+                    answer - 2 > 0 ? answer - 2 : answer + 4,
+                    answer + 4,
+                    answer - 1 > 0 ? answer - 1 : answer + 3,
+                    answer + 1,
+                    (num + 2) * 2
+                ];
+
+                for (let val of possibleWrong) {
+                    if (val !== answer && val > 0 && distractors.size < 5) {
+                        distractors.add(val);
+                    }
+                }
+
+                // Pastikan selalu ada 5 pengecoh
+                let fallback = 1;
+                while (distractors.size < 5) {
+                    if (fallback !== answer) distractors.add(fallback);
+                    fallback++;
+                }
+
+                const options = [answer, ...Array.from(distractors)].sort(() => Math.random() - 0.5);
+                return {
+                    multiplier: num,
+                    text: text,
+                    answer: answer,
+                    options: options
+                };
+            });
+        }
+
+        // --- 4. INISIALISASI CANVAS & AWAN ---
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.scale(dpr, dpr);
+
+            if (clouds.length === 0) {
+                initClouds();
+            }
+        }
+
+        function initClouds() {
+            clouds = [];
+            const count = width < 640 ? 4 : 7;
+            for (let i = 0; i < count; i++) {
+                clouds.push({
+                    x: Math.random() * width,
+                    y: Math.random() * (height * 0.75) + 40,
+                    scale: 0.6 + Math.random() * 0.7,
+                    speed: 10 + Math.random() * 18
+                });
+            }
+        }
+
+        // --- 5. LOGIKA BALON & PARTIKEL ---
+        function spawnBalloonsForQuestion(question) {
+            balloons = [];
+            const count = question.options.length; // 6 balon
+            const isMobile = width < 640;
+            const baseRadius = isMobile ? Math.min(width * 0.115, 46) : Math.min(width * 0.065, 58);
+
+            // Bagi layar secara horizontal ke dalam kolom agar balon tidak saling bertumpuk parah
+            const marginX = baseRadius + 16;
+            const usableWidth = Math.max(width - marginX * 2, 100);
+            const stepX = usableWidth / count;
+
+            const shuffledColors = [...BALLOON_PALETTE].sort(() => Math.random() - 0.5);
+
+            question.options.forEach((val, index) => {
+                const color = shuffledColors[index % shuffledColors.length];
+                // Sebarkan posisi awal di area bawah-tengah layar agar langsung terlihat dan naik perlahan
+                const startX = marginX + stepX * index + stepX * 0.5 + (Math.random() - 0.5) * 15;
+                const startY = height * (0.62 + (index % 2) * 0.14) + Math.random() * 40;
+
+                balloons.push({
+                    value: val,
+                    isCorrect: val === question.answer,
+                    x: startX,
+                    y: startY,
+                    radius: baseRadius,
+                    color: color,
+                    // Kecepatan naik disesuaikan agar dalam 10 detik balon tetap berada di area jangkauan layar
+                    vy: -(height * 0.032 + Math.random() * 12),
+                    wobbleOffset: Math.random() * Math.PI * 2,
+                    wobbleSpeed: 2 + Math.random() * 1.5,
+                    scale: 0, // Animasi muncul membesar
+                    popped: false
+                });
+            });
+        }
+
+        function createPopParticles(x, y, colorObj, isCorrect) {
+            const particleCount = isCorrect ? 28 : 16;
+            for (let i = 0; i < particleCount; i++) {
+                const angle = (Math.PI * 2 * i) / particleCount + (Math.random() - 0.5) * 0.3;
+                const speed = (isCorrect ? 180 : 120) + Math.random() * 180;
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    size: 5 + Math.random() * 6,
+                    color: isCorrect && i % 2 === 0 ? '#facc15' : colorObj.main,
+                    alpha: 1,
+                    life: 0.6 + Math.random() * 0.3
+                });
+            }
+        }
+
+        // --- 6. MENGGAMBAR ELEMEN KE CANVAS ---
+        function drawCloud(cloud) {
+            ctx.save();
+            ctx.translate(cloud.x, cloud.y);
+            ctx.scale(cloud.scale, cloud.scale);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 30, 0, Math.PI * 2);
+            ctx.arc(25, -10, 35, 0, Math.PI * 2);
+            ctx.arc(55, 0, 28, 0, Math.PI * 2);
+            ctx.arc(28, 12, 25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawBalloon(b, timeSec) {
+            if (b.popped) return;
+
+            const wobbleX = Math.sin(timeSec * b.wobbleSpeed + b.wobbleOffset) * 8;
+            const drawX = b.x + wobbleX;
+            const drawY = b.y;
+            const r = b.radius * b.scale;
+
+            if (r <= 1) return;
+
+            ctx.save();
+            ctx.translate(drawX, drawY);
+
+            // 1. Tali balon bergelombang
+            ctx.beginPath();
+            ctx.moveTo(0, r * 1.15);
+            ctx.quadraticCurveTo(
+                Math.sin(timeSec * 4 + b.wobbleOffset) * 10,
+                r * 1.5,
+                0,
+                r * 1.9
+            );
+            ctx.strokeStyle = 'rgba(71, 85, 105, 0.6)';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // 2. Simpul bawah balon (segitiga kecil)
+            ctx.beginPath();
+            ctx.moveTo(-6, r * 1.18);
+            ctx.lineTo(6, r * 1.18);
+            ctx.lineTo(0, r * 1.05);
+            ctx.closePath();
+            ctx.fillStyle = b.color.dark;
+            ctx.fill();
+
+            // 3. Badan balon oval dengan gradasi 3D
+            const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r * 1.2);
+            grad.addColorStop(0, b.color.light);
+            grad.addColorStop(0.45, b.color.main);
+            grad.addColorStop(1, b.color.dark);
+
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r, r * 1.15, 0, 0, Math.PI * 2);
+            ctx.fillStyle = grad;
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.18)';
+            ctx.shadowBlur = 10;
+            ctx.shadowOffsetY = 6;
+            ctx.fill();
+
+            // Reset shadow sebelum menggambar kilau dan teks
+            ctx.shadowColor = 'transparent';
+
+            // 4. Kilau cahaya putih pada balon
+            ctx.save();
+            ctx.rotate(-Math.PI / 6);
+            ctx.beginPath();
+            ctx.ellipse(-r * 0.38, -r * 0.35, r * 0.16, r * 0.32, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.fill();
+            ctx.restore();
+
+            // 5. Angka Jawaban di tengah balon
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `700 ${Math.round(r * 0.72)}px Fredoka, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+            ctx.strokeText(b.value, 0, 2);
+            ctx.fillText(b.value, 0, 2);
+
+            ctx.restore();
+        }
+
+        // --- 7. ALUR PERMAINAN & INTERAKSI ---
+        function startGame() {
+            sound.init();
+            questions = generateQuestions();
+            currentQuestionIndex = 0;
+            score = 0;
+            correctCount = 0;
+            historyLog = [];
+            particles = [];
+
+            document.getElementById('score-display').textContent = '0';
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            document.getElementById('game-hud').classList.remove('hidden');
+
+            loadQuestion(0);
+        }
+
+        function loadQuestion(index) {
+            if (index >= TOTAL_QUESTIONS) {
+                endGame();
+                return;
+            }
+
+            gameState = 'PLAYING';
+            currentQuestionIndex = index;
+            timeLeft = TIME_PER_QUESTION;
+            lastTickSecond = 4;
+
+            const q = questions[index];
+            document.getElementById('question-counter').textContent = index + 1;
+            document.getElementById('question-text').textContent = q.text;
+
+            // Animasi pop pada papan soal
+            const qBox = document.getElementById('question-box');
+            qBox.classList.remove('animate-shake');
+            qBox.style.transform = 'scale(1.08)';
+            setTimeout(() => { qBox.style.transform = 'scale(1)'; }, 180);
+
+            spawnBalloonsForQuestion(q);
+        }
+
+        function showFeedback(text, type) {
+            const toast = document.getElementById('feedback-toast');
+            const badge = document.getElementById('feedback-badge');
+
+            badge.textContent = text;
+            badge.className = 'px-6 py-3 rounded-3xl text-white font-bold text-2xl sm:text-4xl shadow-2xl transform transition-transform duration-200 border-4 border-white ';
+
+            if (type === 'correct') {
+                badge.classList.add('bg-emerald-500');
+            } else if (type === 'wrong') {
+                badge.classList.add('bg-rose-500');
+            } else {
+                badge.classList.add('bg-amber-500');
+            }
+
+            toast.classList.remove('opacity-0');
+            badge.style.transform = 'scale(1)';
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+                badge.style.transform = 'scale(0.75)';
+            }, 850);
+        }
+
+        function handleBalloonSelection(balloon) {
+            if (gameState !== 'PLAYING' || balloon.popped) return;
+
+            balloon.popped = true;
+            const q = questions[currentQuestionIndex];
+            createPopParticles(balloon.x, balloon.y, balloon.color, balloon.isCorrect);
+
+            if (balloon.isCorrect) {
+                // Jawaban Benar!
+                gameState = 'TRANSITION';
+                sound.playCorrect();
+                correctCount++;
+
+                // Hitung skor dasar 100 + bonus kecepatan waktu (maksimal +50)
+                const timeBonus = Math.round(timeLeft * 5);
+                const pointsEarned = 100 + timeBonus;
+                score += pointsEarned;
+                document.getElementById('score-display').textContent = score;
+
+                historyLog.push({
+                    question: q.text.replace('?', q.answer),
+                    status: 'correct',
+                    detail: `Benar (+${pointsEarned})`
+                });
+
+                showFeedback(`Benar! +${pointsEarned}`, 'correct');
+
+                // Pecahkan balon lainnya secara visual
+                balloons.forEach(other => {
+                    if (!other.popped) {
+                        other.popped = true;
+                        createPopParticles(other.x, other.y, other.color, false);
+                    }
+                });
+
+                setTimeout(() => {
+                    loadQuestion(currentQuestionIndex + 1);
+                }, 1050);
+
+            } else {
+                // Jawaban Salah!
+                sound.playWrong();
+                const qBox = document.getElementById('question-box');
+                qBox.classList.remove('animate-shake');
+                void qBox.offsetWidth; // Trigger reflow untuk ulang animasi
+                qBox.classList.add('animate-shake');
+
+                // Beri penalti waktu 2 detik jika salah menebak, agar pemain tetap bisa mencoba lagi
+                timeLeft = Math.max(0, timeLeft - 2.0);
+                showFeedback(`Ups! Bukan ${balloon.value} (-2 dtk)`, 'wrong');
+            }
+        }
+
+        function handleTimeOut() {
+            if (gameState !== 'PLAYING') return;
+            gameState = 'TRANSITION';
+            sound.playWrong();
+
+            const q = questions[currentQuestionIndex];
+            historyLog.push({
+                question: q.text.replace('?', q.answer),
+                status: 'timeout',
+                detail: `Waktu Habis (Jawab: ${q.answer})`
+            });
+
+            showFeedback(`Waktu Habis! Jawabannya ${q.answer}`, 'timeout');
+
+            // Pecahkan semua balon yang tersisa
+            balloons.forEach(b => {
+                if (!b.popped) {
+                    b.popped = true;
+                    createPopParticles(b.x, b.y, b.color, false);
+                }
+            });
+
+            setTimeout(() => {
+                loadQuestion(currentQuestionIndex + 1);
+            }, 1250);
+        }
+
+        function endGame() {
+            gameState = 'RESULT';
+            sound.playFinish();
+
+            document.getElementById('game-hud').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('final-correct').textContent = `${correctCount}/${TOTAL_QUESTIONS}`;
+            document.getElementById('final-wrong').textContent = TOTAL_QUESTIONS - correctCount;
+
+            // Tentukan predikat dan trofi berdasarkan jumlah benar
+            const trophyEl = document.getElementById('result-trophy');
+            const titleEl = document.getElementById('result-title');
+            const subEl = document.getElementById('result-subtitle');
+
+            if (correctCount === 10) {
+                trophyEl.textContent = '👑';
+                titleEl.textContent = 'Sempurna! Juara Perkalian!';
+                subEl.textContent = 'Semua 10 soal berhasil kamu taklukkan!';
+            } else if (correctCount >= 7) {
+                trophyEl.textContent = '🏆';
+                titleEl.textContent = 'Hebat Sekali!';
+                subEl.textContent = 'Pemahaman perkalian 2 kamu sangat baik!';
+            } else if (correctCount >= 4) {
+                trophyEl.textContent = '⭐';
+                titleEl.textContent = 'Bagus! Terus Berlatih!';
+                subEl.textContent = 'Sedikit lagi kamu pasti menguasai semuanya!';
+            } else {
+                trophyEl.textContent = '🎈';
+                titleEl.textContent = 'Jangan Menyerah!';
+                subEl.textContent = 'Ayo coba lagi dan pecahkan lebih banyak balon!';
+            }
+
+            // Render daftar riwayat soal
+            const historyEl = document.getElementById('history-list');
+            historyEl.innerHTML = '';
+            historyLog.forEach((item, idx) => {
+                const row = document.createElement('div');
+                const isOk = item.status === 'correct';
+                row.className = `flex justify-between items-center px-2.5 py-1.5 rounded-lg ${isOk ? 'bg-emerald-100/70 text-emerald-900' : 'bg-rose-100/70 text-rose-900'}`;
+                row.innerHTML = `
+                    <span class="font-bold">${idx + 1}. ${item.question}</span>
+                    <span class="text-xs font-semibold">${isOk ? '✅' : '⏰'} ${item.detail}</span>
+                `;
+                historyEl.appendChild(row);
+            });
+        }
+
+        // --- 8. DETEKSI KLIK / SENTUHAN PADA BALON ---
+        function checkBalloonHit(clientX, clientY) {
+            if (gameState !== 'PLAYING') return;
+
+            const rect = canvas.getBoundingClientRect();
+            const clickX = clientX - rect.left;
+            const clickY = clientY - rect.top;
+            const timeSec = performance.now() / 1000;
+
+            // Periksa dari balon teratas (urutan terbalik render)
+            for (let i = balloons.length - 1; i >= 0; i--) {
+                const b = balloons[i];
+                if (b.popped) continue;
+
+                const wobbleX = Math.sin(timeSec * b.wobbleSpeed + b.wobbleOffset) * 8;
+                const bx = b.x + wobbleX;
+                const by = b.y;
+
+                // Area deteksi sedikit diperluas (+10px) agar nyaman disentuh di layar ponsel
+                const dx = clickX - bx;
+                const dy = (clickY - by) / 1.12; // Kompensasi bentuk oval
+                const dist = Math.sqrt(dx * dx + dy * dy);
+
+                if (dist <= b.radius + 10) {
+                    handleBalloonSelection(b);
+                    break;
+                }
+            }
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            checkBalloonHit(e.clientX, e.clientY);
+        });
+
+        // --- 9. LOOP ANIMASI UTAMA (60 FPS) ---
+        function gameLoop(timestamp) {
+            if (!lastTimestamp) lastTimestamp = timestamp;
+            const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.1); // Batasi delta time maksimal 0.1s
+            lastTimestamp = timestamp;
+            const timeSec = timestamp / 1000;
+
+            // Bersihkan canvas
+            ctx.clearRect(0, 0, width, height);
+
+            // Update & gambar awan
+            clouds.forEach(cloud => {
+                cloud.x += cloud.speed * dt;
+                if (cloud.x - 100 > width) cloud.x = -100;
+                drawCloud(cloud);
+            });
+
+            // Update Timer & Balon saat sedang bermain
+            if (gameState === 'PLAYING') {
+                timeLeft -= dt;
+                if (timeLeft <= 0) {
+                    timeLeft = 0;
+                    updateTimerUI();
+                    handleTimeOut();
+                } else {
+                    updateTimerUI();
+                    // Efek suara detak di 3 detik terakhir
+                    const ceilSec = Math.ceil(timeLeft);
+                    if (ceilSec <= 3 && ceilSec < lastTickSecond) {
+                        lastTickSecond = ceilSec;
+                        sound.playTick();
+                    }
+                }
+            }
+
+            // Update posisi balon
+            const topBoundary = height < 600 ? 135 : 155; // Batas atas agar tidak tertutup HUD
+            balloons.forEach(b => {
+                if (b.popped) return;
+
+                // Animasi membesar saat muncul
+                if (b.scale < 1) {
+                    b.scale = Math.min(1, b.scale + dt * 4.5);
+                }
+
+                // Gerak naik perlahan
+                b.y += b.vy * dt;
+
+                // Jika mencapai batas atas layar, balon memantul lembut ke bawah agar tetap bisa diklik
+                if (b.y - b.radius < topBoundary) {
+                    b.y = topBoundary + b.radius;
+                    b.vy = Math.abs(b.vy) * 0.6;
+                } else if (b.y + b.radius > height - 20 && b.vy > 0) {
+                    b.vy = -Math.abs(b.vy);
+                }
+
+                drawBalloon(b, timeSec);
+            });
+
+            // Update & gambar partikel ledakan
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.vy += 350 * dt; // Gravitasi partikel
+                p.life -= dt;
+                p.alpha = Math.max(0, p.life * 1.4);
+
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                } else {
+                    ctx.save();
+                    ctx.globalAlpha = p.alpha;
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+
+            animationFrameId = requestAnimationFrame(gameLoop);
+        }
+
+        function updateTimerUI() {
+            const pct = (timeLeft / TIME_PER_QUESTION) * 100;
+            const bar = document.getElementById('timer-bar');
+            const text = document.getElementById('timer-text');
+
+            bar.style.width = `${pct}%`;
+            text.textContent = `${timeLeft.toFixed(1)} detik`;
+
+            // Ubah warna bar waktu sesuai sisa waktu
+            if (timeLeft <= 3.0) {
+                bar.className = 'h-full bg-gradient-to-r from-rose-500 to-red-600 rounded-full transition-all duration-75';
+            } else if (timeLeft <= 6.0) {
+                bar.className = 'h-full bg-gradient-to-r from-amber-400 to-orange-500 rounded-full transition-all duration-75';
+            } else {
+                bar.className = 'h-full bg-gradient-to-r from-emerald-400 to-teal-500 rounded-full transition-all duration-75';
+            }
+        }
+
+        // --- 10. EVENT LISTENERS TOMBOL UI ---
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-restart').addEventListener('click', startGame);
+
+        document.getElementById('sound-toggle').addEventListener('click', () => {
+            const isOn = sound.toggle();
+            document.getElementById('icon-sound-on').classList.toggle('hidden', !isOn);
+            document.getElementById('icon-sound-off').classList.toggle('hidden', isOn);
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // Mulai loop animasi latar saat halaman dimuat
+        window.onload = function() {
+            resizeCanvas();
+            animationFrameId = requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
